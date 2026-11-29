@@ -1,14 +1,14 @@
-# roborock-mcp
+# eufy-mcp
 
-Control your Roborock vacuum from an AI chat client via MCP. Uses the official Roborock cloud account (email login code) and the [python-roborock](https://github.com/Python-roborock/python-roborock) library.
+Control your **eufy Clean** robot (e.g. **X10 Pro Omni T2351**) from an AI chat client via MCP. Uses cloud **MQTT + protobuf** (the same stack as the [jeppesens/eufy-clean](https://github.com/jeppesens/eufy-clean) Home Assistant integration, vendored at a pinned commit). Works from a **remote Linux server** without home LAN access.
 
 ## Requirements
 
-- Python **3.11+** (3.12 recommended)
-- A Roborock account (same email as the mobile app)
-- For HTTP mode: a secret `MCP_AUTH_TOKEN` (any long random string)
+- Python **3.11+**
+- Eufy Clean app account (email + password)
+- `MCP_AUTH_TOKEN` for HTTP mode
 
-## Install (Linux)
+## Install
 
 ```bash
 python3 -m venv .venv
@@ -17,84 +17,42 @@ pip install -U pip
 pip install -e ".[dev]"
 ```
 
-Or with Docker: `docker build -t roborock-mcp .`
+Docker: `docker build -t eufy-mcp .`
 
-## Sign in (once per machine)
-
-No secrets go in this repo. Login is stored in a local file (default `~/.config/roborock-mcp/auth.json`, mode `600`).
+## Sign in
 
 ```bash
-roborock-mcp auth request-code --email you@example.com
-# Code from email — avoid shell history:
-export ROBOROCK_LOGIN_CODE=123456
-roborock-mcp auth login --email you@example.com
-# Or: echo 123456 | roborock-mcp auth login --email you@example.com
+export EUFY_PASSWORD='your-eufy-clean-password'
+eufy-mcp auth login --email you@example.com
+# or: echo "$EUFY_PASSWORD" | eufy-mcp auth login --email you@example.com
 ```
 
-Override the path: `export ROBOROCK_AUTH_FILE=/path/to/auth.json`
+Session file default: `~/.config/eufy-mcp/auth.json` (mode `600`). Override: `EUFY_AUTH_FILE`.
 
-## Run the server
+The saved file includes the MQTT certificate bundle and session; password is stored for automatic re-login on expiry (same file permissions). You can omit storing password by clearing that field and setting `EUFY_PASSWORD` in the server environment instead.
 
-**Streamable HTTP** (for remote access / Cloudflare tunnel):
+## Run
 
 ```bash
-export MCP_AUTH_TOKEN='your-long-random-secret'
-export MCP_PORT=8000
+export MCP_AUTH_TOKEN='long-random-secret'
 ./run.sh
-# or: roborock-mcp serve --transport http
 ```
 
 MCP URL: `http://HOST:8000/mcp` with header `Authorization: Bearer YOUR_TOKEN`.
 
-**Stdio** (local editor):
-
-```bash
-roborock-mcp serve --transport stdio
-```
-
-## Add to a chat client
-
-Point the client at the HTTP MCP endpoint and send the bearer token. Example for a host on your LAN or a tunnel:
-
-- URL: `https://your-tunnel.example.com/mcp`
-- Auth: Bearer token = `MCP_AUTH_TOKEN`
-
-## Always-on (systemd example)
-
-```ini
-[Unit]
-Description=Roborock MCP
-After=network-online.target
-
-[Service]
-Type=simple
-User=roborock
-WorkingDirectory=/opt/roborock-mcp
-Environment=MCP_AUTH_TOKEN=change-me
-Environment=ROBOROCK_AUTH_FILE=/home/roborock/.config/roborock-mcp/auth.json
-ExecStart=/opt/roborock-mcp/.venv/bin/roborock-mcp serve --transport http
-Restart=always
-RestartSec=5
-
-[Install]
-WantedBy=multi-user.target
-```
-
-Expose securely with [Cloudflare Tunnel](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/do-more-with-tunnels/trycloudflare/) (`cloudflared tunnel --url http://127.0.0.1:8000`) or a named tunnel to the same port.
+Stdio: `eufy-mcp serve --transport stdio`
 
 ## MCP tools
 
-Status & map: `get_status`, `list_devices`, `list_rooms`, `get_consumables`
+`get_status`, `list_devices`, `list_rooms`, `get_consumables`, `start`, `stop`, `pause`, `resume`, `return_to_dock`, `clean_rooms`, `set_clean_mode`, `set_suction`, `set_mop_water`, `set_mop_route`, `spot_clean`, `empty_dustbin`, `wash_mops`
 
-Cleaning: `start`, `stop`, `pause`, `resume`, `return_to_dock`, `clean_rooms`, `spot_clean`
+Suction **balanced** maps to eufy **Standard**. Unsupported features return a plain message.
 
-Settings: `set_clean_mode`, `set_suction`, `set_mop_water`, `set_mop_route`
+Optional: `EUFY_DEVICE_ID` if you have multiple robots.
 
-Dock: `empty_dustbin`, `wash_mops` (when the hardware supports them)
+## Vendored library
 
-Unsupported features return a clear message instead of crashing.
-
-Optional: `ROBOROCK_DEVICE_ID` to target one vacuum if you have several.
+Protocol code from `jeppesens/eufy-clean` commit in `eufy_mcp/vendor/robovac_mqtt/VENDOR_COMMIT.txt`.
 
 ## Tests
 
