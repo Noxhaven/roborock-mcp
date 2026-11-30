@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from eufy_mcp.consumables import build_consumables_report
 from eufy_mcp.enums import (
     ValidationError,
     parse_clean_mode,
@@ -57,19 +58,7 @@ class EufyController:
 
     async def get_consumables(self) -> dict[str, Any]:
         dev = await self._dev()
-        a = dev.state.accessories
-
-        def pack(used: int) -> dict[str, Any]:
-            pct = max(0, min(100, 100 - used)) if used is not None and 0 <= used <= 100 else None
-            return {"percent_remaining": pct, "raw_usage": used}
-
-        return {
-            "main_brush": pack(a.main_brush_usage),
-            "side_brush": pack(a.side_brush_usage),
-            "filter": pack(a.filter_usage),
-            "sensors": pack(a.sensor_usage),
-            "mop": pack(a.mop_usage),
-        }
+        return build_consumables_report(dev.state.accessories, dev.device_model)
 
     async def start(self) -> str:
         dev = await self._dev()
