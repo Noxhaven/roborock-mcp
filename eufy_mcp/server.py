@@ -107,17 +107,28 @@ async def return_to_dock() -> str:
 
 @mcp.tool()
 async def clean_rooms(
-    room_names: list[str],
+    room_names: list[str] | None = None,
     repeat: int = 1,
     mode: str | None = None,
     suction: str | None = None,
     water: str | None = None,
     mop_route: str | None = None,
+    rooms: list[str] | None = None,
 ) -> str:
-    """Clean named rooms (fuzzy match). repeat 1–3; suction quiet|balanced|turbo|max (balanced→Standard)."""
+    """Clean named rooms now (fuzzy match). Example: {"room_names": ["Hallway"], "mode": "vacuum"}.
+
+    room_names: room names from list_rooms ("rooms" is accepted as an alias).
+    mode: vacuum | mop | vacuum_mop. suction: quiet | balanced | turbo | max.
+    water: off | low | medium | high. mop_route: fast | standard | deep. repeat: 1-3.
+    With no mode/suction/water/mop_route the robot uses each room's saved app
+    settings. Any of them overrides those settings for this clean (unset ones
+    copy the robot's current defaults) and is saved as the rooms' new app settings.
+    set_clean_mode does NOT affect room cleans; pass mode here instead.
+    """
+    names = list(room_names or []) + list(rooms or [])
     try:
         return await _get_controller().clean_rooms(
-            room_names,
+            names,
             repeat=repeat,
             mode=mode,
             suction=suction,
@@ -130,6 +141,7 @@ async def clean_rooms(
 
 @mcp.tool()
 async def set_clean_mode(mode: str) -> str:
+    """Default mode for whole-home cleans: vacuum | mop | vacuum_mop. Not used by clean_rooms (pass mode there)."""
     try:
         return await _get_controller().set_clean_mode(mode)
     except Exception as exc:
@@ -199,9 +211,21 @@ def main_http() -> None:
     app = mcp.streamable_http_app(streamable_http_path=path, json_response=True, stateless_http=True, host=host)
     app.add_middleware(BearerTokenMiddleware, token=token)
 
+    async def _warm_up() -> None:
+        # Log in and open the robot's MQTT session at startup, so the first tool
+        # call after a restart doesn't pay several seconds of cloud login.
+        try:
+            await _get_controller().list_rooms()
+        except Exception as exc:  # the first tool call will retry and report it
+            print(f"eufy warm-up failed: {exc}", flush=True)
+
     async def _run() -> None:
         config = uvicorn.Config(app, host=host, port=port, log_level="info")
-        await uvicorn.Server(config).serve()
+        warm = asyncio.create_task(_warm_up())
+        try:
+            await uvicorn.Server(config).serve()
+        finally:
+            warm.cancel()
 
     asyncio.run(_run())
 

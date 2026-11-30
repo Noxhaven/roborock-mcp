@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 SuctionLabel = Literal["quiet", "balanced", "turbo", "max"]
@@ -66,10 +67,21 @@ def parse_mop_route(label: str) -> str:
     return INTENSITY_TO_EUFY[key]
 
 
+CLEAN_MODE_ALIASES = {
+    "vacuum": "vacuum",
+    "vacuum_only": "vacuum",
+    "sweep": "vacuum",
+    "mop": "mop",
+    "mop_only": "mop",
+    "vacuum_and_mop": "vacuum_and_mop",
+    "vacuum_mop": "vacuum_and_mop",
+    "sweep_and_mop": "vacuum_and_mop",
+}
+
+
 def parse_clean_mode(label: str) -> str:
-    norm = label.strip().lower().replace("-", "_")
-    if norm == "vacuum_and_mop":
-        norm = "vacuum_and_mop"
-    if norm not in MODE_TO_EUFY:
-        raise ValidationError("mode must be one of: vacuum, mop, vacuum_and_mop")
-    return MODE_TO_EUFY[norm]
+    norm = re.sub(r"[\s\-]+", "_", label.strip().lower())
+    key = CLEAN_MODE_ALIASES.get(norm)
+    if key is None:
+        raise ValidationError("mode must be one of: vacuum, mop, vacuum_mop")
+    return MODE_TO_EUFY[key]

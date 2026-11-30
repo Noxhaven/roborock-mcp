@@ -110,7 +110,10 @@ class EufyController:
         dev = await self._dev()
         eufy_mode = parse_clean_mode(mode)
         await dev.send_command(dev.build_device_command("set_cleaning_mode", clean_mode=eufy_mode))
-        return f"Cleaning mode preference set toward {mode}"
+        return (
+            f"Default cleaning mode set to {mode} (whole-home cleans). Room cleans use each "
+            "room's own settings: pass mode to clean_rooms to override them."
+        )
 
     async def set_suction(self, suction: str) -> str:
         dev = await self._dev()
@@ -125,7 +128,7 @@ class EufyController:
         dev = await self._dev()
         level = parse_water(water)
         if level is None:
-            await dev.send_command(dev.build_device_command("set_cleaning_mode", cleaning_mode="vacuum"))
+            await dev.send_command(dev.build_device_command("set_cleaning_mode", clean_mode="vacuum"))
             return "Water off (vacuum-only mode)"
         await dev.send_command(dev.build_device_command("set_water_level", water_level=level))
         return f"Mop water set to {water}"
@@ -149,6 +152,8 @@ class EufyController:
         mop_route: str | None = None,
     ) -> str:
         validate_repeat(repeat)
+        if not room_names:
+            raise ValidationError("room_names must list at least one room")
         dev = await self._dev()
         rooms = dev.state.rooms
         if not rooms:
@@ -162,36 +167,73 @@ class EufyController:
             raise ValidationError("; ".join(errors))
         map_id = dev.resolve_map_id()
 
-        custom_kwargs: dict[str, Any] = {}
-        if suction:
-            custom_kwargs["fan_speed"] = parse_suction(suction)
-        if water:
-            wl = parse_water(water)
-            if wl:
-                custom_kwargs["water_level"] = wl
-            elif mode is None:
-                custom_kwargs["clean_mode"] = "vacuum"
-        if mode:
-            custom_kwargs["clean_mode"] = parse_clean_mode(mode)
-        if mop_route:
-            custom_kwargs["clean_intensity"] = parse_mop_route(mop_route)
-        if repeat > 1:
-            custom_kwargs["clean_times"] = repeat
-
-        if custom_kwargs:
-            await dev.send_command(
-                dev.build_device_command(
-                    "set_room_custom",
-                    room_config=room_ids,
-                    map_id=map_id,
-                    **custom_kwargs,
-                )
-            )
-            await dev.send_command(
-                dev.build_device_command("room_clean", room_ids=room_ids, map_id=map_id, mode="CUSTOMIZE")
-            )
-        else:
+        overrides = room_overrides(
+            dev.state, mode=mode, suction=suction, water=water, mop_route=mop_route, repeat=repeat
+        )
+        if overrides is None:
             await dev.send_command(
                 dev.build_device_command("room_clean", room_ids=room_ids, map_id=map_id)
             )
-        return f"Cleaning rooms: {', '.join(room_names)}"
+            return f"Cleaning rooms: {', '.join(room_names)} (each room's saved app settings)"
+
+        # X10-era robots always use the per-room settings saved in the app for a
+        # room clean; the global mode/suction is ignored. To change what happens
+        # we must write a complete per-room setting (unset fields would fall back
+        # to protobuf zero values: Quiet suction, vacuum-only, low water), then
+        # start the clean in CUSTOMIZE mode.
+        await dev.send_command(
+            dev.build_device_command(
+                "set_room_custom",
+                room_config=[{"id": rid, **overrides} for rid in room_ids],
+                map_id=map_id,
+            )
+        )
+        await dev.send_command(
+            dev.build_device_command("room_clean", room_ids=room_ids, map_id=map_id, mode="CUSTOMIZE")
+        )
+        return (
+            f"Cleaning rooms: {', '.join(room_names)} with {describe_overrides(overrides)} "
+            "(also saved as these rooms' app settings)"
+        )
+
+
+def room_overrides(
+    state: Any,
+    *,
+    mode: str | None,
+    suction: str | None,
+    water: str | None,
+    mop_route: str | None,
+    repeat: int,
+) -> dict[str, Any] | None:
+    """Full per-room settings for a room clean, or None to keep the app's room settings.
+
+    Fields the caller did not set are filled from the robot's current global
+    settings so a partial override never silently becomes Quiet/low/vacuum-only.
+    """
+    if mode is None and suction is None and water is None and mop_route is None and repeat == 1:
+        return None
+    clean_mode = parse_clean_mode(mode) if mode else None
+    water_level = None
+    if water is not None:
+        water_level = parse_water(water)
+        if water_level is None:
+            if clean_mode not in (None, "vacuum"):
+                raise ValidationError("water off only works with mode vacuum")
+            clean_mode = "vacuum"
+    return {
+        "clean_mode": clean_mode or str(state.cleaning_mode).lower(),
+        "fan_speed": parse_suction(suction) if suction else state.fan_speed,
+        "water_level": water_level or str(state.mop_water_level).lower(),
+        "clean_intensity": parse_mop_route(mop_route) if mop_route else str(state.cleaning_intensity).lower(),
+        "clean_times": repeat,
+    }
+
+
+def describe_overrides(o: dict[str, Any]) -> str:
+    text = f"mode {o['clean_mode']}, suction {o['fan_speed']}"
+    if o["clean_mode"] != "vacuum":
+        text += f", water {o['water_level']}"
+    if o["clean_times"] > 1:
+        text += f", {o['clean_times']} passes"
+    return text
