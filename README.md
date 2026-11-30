@@ -48,6 +48,22 @@ Stdio: `eufy-mcp serve --transport stdio`
 
 Suction **balanced** maps to eufy **Standard**. Unsupported features return a plain message.
 
+### Cleaning rooms
+
+```bash
+./call.sh clean_rooms '{"room_names":["Hallway"]}'                    # use the room's app settings
+./call.sh clean_rooms '{"room_names":["Hallway"],"mode":"vacuum"}'    # vacuum only, no mopping
+./call.sh clean_rooms '{"room_names":["Hallway","Kitchen"],"mode":"vacuum_mop","suction":"turbo","water":"medium","repeat":2}'
+```
+
+- `room_names` (alias `rooms`): names from `list_rooms`, fuzzy matched.
+- `mode`: `vacuum` | `mop` | `vacuum_mop`; `suction`: `quiet` | `balanced` | `turbo` | `max`;
+  `water`: `off` | `low` | `medium` | `high`; `mop_route`: `fast` | `standard` | `deep`; `repeat`: 1–3.
+- The X10 always uses each room's own settings for a room clean, so `set_clean_mode` / `set_suction`
+  do not change room cleans. Pass `mode` / `suction` to `clean_rooms` instead. Any override is sent as a
+  full per-room setting (unset fields copy the robot's current defaults) and is saved as that room's
+  setting in the eufy app.
+
 Optional: `EUFY_DEVICE_ID` if you have multiple robots.
 
 ## Vendored library
