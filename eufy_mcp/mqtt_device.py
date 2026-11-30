@@ -122,7 +122,39 @@ class MqttVacuumDevice:
         except TimeoutError:
             pass
 
+    CONNECT_TIMEOUT = 10.0
+
+    def is_connected(self) -> bool:
+        mqtt = getattr(self._client, "_mqtt_client", None) if self._client else None
+        return bool(mqtt is not None and mqtt.is_connected())
+
+    async def _wait_connected(self, timeout: float) -> bool:
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + timeout
+        while not self.is_connected():
+            if loop.time() >= deadline:
+                return False
+            await asyncio.sleep(0.05)
+        return True
+
     async def send_command(self, command_dict: dict[str, Any]) -> None:
-        if not self._client:
-            raise RuntimeError("MQTT not connected")
+        """Publish a command, making sure the MQTT session is really up first.
+
+        The vendored client silently drops a command when the broker connection
+        is not (yet) established, e.g. right after connect or during paho's
+        auto-reconnect. Wait for it, reconnect once if it stays down, and fail
+        loudly instead of reporting a command that was never sent.
+        """
+        if not command_dict:
+            raise ValueError("command could not be built for this robot (unsupported value)")
+        if self._client is None:
+            await self.connect()
+        if not await self._wait_connected(self.CONNECT_TIMEOUT):
+            _LOGGER.warning("MQTT not connected; reconnecting before sending command")
+            await self.connect()
+            if not await self._wait_connected(self.CONNECT_TIMEOUT):
+                raise ConnectionError(
+                    "Robovac cloud connection is down, so the command was not sent. Try again shortly."
+                )
+        assert self._client is not None
         await self._client.send_command(command_dict)
