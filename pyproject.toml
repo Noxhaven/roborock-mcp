@@ -1,0 +1,45 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "eufy-mcp"
+version = "0.2.0"
+description = "MCP server for Eufy Clean vacuums (X10 Pro Omni / T2351) over cloud MQTT"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = [
+    "mcp>=2.3.0",
+    "click>=8.1.0",
+    "uvicorn[standard]>=0.30.0",
+    "starlette>=0.37.0",
+    "httpx>=0.27.0",
+    "aiohttp>=3.9.0",
+    "aiomqtt>=2.0.0",
+    "paho-mqtt>=2.0.0",
+    "protobuf>=5.0.0",
+    "pillow>=10.0.0",
+    "pycryptodome>=3.20.0",
+    "cryptography>=42.0.0",
+    "requests>=2.31.0",
+    "tinytuya>=1.18.0,<2.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+    "pytest-asyncio>=0.24.0",
+    "build>=1.0.0",
+]
+
+[project.scripts]
+eufy-mcp = "eufy_mcp.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["eufy_mcp"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
