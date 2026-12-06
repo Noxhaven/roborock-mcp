@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import json
 import os
-import random
+import secrets
 import stat
-import string
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -22,7 +22,7 @@ def auth_file_path() -> Path:
 
 
 def generate_openudid() -> str:
-    return "".join(random.choices(string.hexdigits, k=32))
+    return secrets.token_hex(16)
 
 
 @dataclass
@@ -53,8 +53,17 @@ def save_auth(
     }
     if password:
         payload["password"] = password
-    target.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
-    target.chmod(stat.S_IRUSR | stat.S_IWUSR)
+    serialized = json.dumps(payload, indent=2) + "\n"
+    fd, tmp_name = tempfile.mkstemp(dir=target.parent, prefix=f".{target.name}.", suffix=".tmp")
+    tmp_path = Path(tmp_name)
+    try:
+        os.fchmod(fd, stat.S_IRUSR | stat.S_IWUSR)
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            handle.write(serialized)
+        os.replace(tmp_path, target)
+    except BaseException:
+        tmp_path.unlink(missing_ok=True)
+        raise
     return target
 
 
