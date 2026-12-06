@@ -58,6 +58,8 @@ class MqttVacuumDevice:
         return build_command(command, api_type=self.api_type, **kwargs)
 
     async def connect(self) -> None:
+        if self._client is not None:
+            await self.disconnect()
         self._loop = asyncio.get_running_loop()
         self._client = EufyCleanClient(
             device_id=self.device_id,

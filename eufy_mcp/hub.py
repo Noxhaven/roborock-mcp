@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 import random
@@ -22,6 +23,8 @@ class EufyHub:
         self._session: aiohttp.ClientSession | None = None
         self._devices: dict[str, MqttVacuumDevice] = {}
         self._device_id = os.environ.get("EUFY_DEVICE_ID")
+        self._login_lock = asyncio.Lock()
+        self._device_lock = asyncio.Lock()
 
     async def _session_get(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
@@ -42,32 +45,31 @@ class EufyHub:
     async def _ensure_login(self) -> EufyLogin:
         if self._login and self._login.mqtt_credentials:
             return self._login
-        stored = self._stored or load_auth()
-        self._stored = stored
-        session = await self._session_get()
-        login = EufyLogin(stored.email, self._password(stored), stored.openudid, websession=session)
-        try:
-            await login.init()
-        except EufyLoginError as exc:
-            raise AuthError(f"Eufy login failed: {exc}") from exc
-        if not login.mqtt_credentials:
-            raise AuthError(
-                "No MQTT credentials for this account. The X10 Pro Omni needs the Eufy Clean "
-                "MQTT (AIoT) path — check the app account and region."
+        async with self._login_lock:
+            if self._login and self._login.mqtt_credentials:
+                return self._login
+            stored = self._stored or load_auth()
+            self._stored = stored
+            session = await self._session_get()
+            login = EufyLogin(stored.email, self._password(stored), stored.openudid, websession=session)
+            try:
+                await login.init()
+            except EufyLoginError as exc:
+                raise AuthError(f"Eufy login failed: {exc}") from exc
+            if not login.mqtt_credentials:
+                raise AuthError(
+                    "No MQTT credentials for this account. The X10 Pro Omni needs the Eufy Clean "
+                    "MQTT (AIoT) path — check the app account and region."
+                )
+            self._login = login
+            save_auth(
+                stored.email,
+                openudid=stored.openudid,
+                session=login.eufyApi.session or stored.session,
+                mqtt=login.mqtt_credentials,
+                password=stored.password,
             )
-        self._login = login
-        save_auth(
-            stored.email,
-            openudid=stored.openudid,
-            session=login.eufyApi.session or stored.session,
-            mqtt=login.mqtt_credentials,
-            password=stored.password,
-        )
-        return login
-
-    async def refresh_login(self) -> None:
-        self._login = None
-        await self._ensure_login()
+            return login
 
     async def list_device_infos(self) -> list[dict[str, Any]]:
         login = await self._ensure_login()
@@ -116,13 +118,14 @@ class EufyHub:
                     break
             info = info or mqtt_devs[0]
         device_id = info["deviceId"]
-        if device_id not in self._devices:
-            creds = login.mqtt_credentials
-            assert creds is not None
-            dev = MqttVacuumDevice(info, creds, login.openudid)
-            await dev.connect()
-            self._devices[device_id] = dev
-        return self._devices[device_id]
+        async with self._device_lock:
+            if device_id not in self._devices:
+                creds = login.mqtt_credentials
+                assert creds is not None
+                dev = MqttVacuumDevice(info, creds, login.openudid)
+                await dev.connect()
+                self._devices[device_id] = dev
+            return self._devices[device_id]
 
     async def close(self) -> None:
         for dev in self._devices.values():
