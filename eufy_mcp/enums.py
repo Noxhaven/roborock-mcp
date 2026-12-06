@@ -1,12 +1,6 @@
 from __future__ import annotations
 
 import re
-from typing import Literal
-
-SuctionLabel = Literal["quiet", "balanced", "turbo", "max"]
-WaterLabel = Literal["off", "low", "mild", "medium", "high"]
-MopRouteLabel = Literal["fast", "standard", "deep"]
-CleanModeLabel = Literal["vacuum", "mop", "vacuum_and_mop"]
 
 SUCTION_TO_EUFY = {
     "quiet": "Quiet",
@@ -35,13 +29,18 @@ MODE_TO_EUFY = {
     "vacuum_and_mop": "vacuum and mop",
 }
 
+CANONICAL_MODES: tuple[str, ...] = ("vacuum", "mop", "vacuum_mop")
+CANONICAL_SUCTIONS: tuple[str, ...] = tuple(SUCTION_TO_EUFY)
+CANONICAL_WATERS: tuple[str, ...] = tuple(WATER_TO_EUFY)
+CANONICAL_MOP_ROUTES: tuple[str, ...] = tuple(INTENSITY_TO_EUFY)
+
 
 class ValidationError(ValueError):
     pass
 
 
 def validate_repeat(repeat: int) -> int:
-    if repeat < 1 or repeat > 3:
+    if isinstance(repeat, bool) or repeat < 1 or repeat > 3:
         raise ValidationError("repeat must be between 1 and 3")
     return repeat
 
@@ -49,21 +48,21 @@ def validate_repeat(repeat: int) -> int:
 def parse_suction(label: str) -> str:
     key = label.strip().lower()
     if key not in SUCTION_TO_EUFY:
-        raise ValidationError("suction must be one of: quiet, balanced, turbo, max")
+        raise ValidationError(f"suction must be one of: {', '.join(CANONICAL_SUCTIONS)}")
     return SUCTION_TO_EUFY[key]
 
 
 def parse_water(label: str) -> str | None:
     key = label.strip().lower()
     if key not in WATER_TO_EUFY:
-        raise ValidationError("water must be one of: off, low, mild, medium, high")
+        raise ValidationError(f"water must be one of: {', '.join(CANONICAL_WATERS)}")
     return WATER_TO_EUFY[key]
 
 
 def parse_mop_route(label: str) -> str:
     key = label.strip().lower()
     if key not in INTENSITY_TO_EUFY:
-        raise ValidationError("mop_route must be one of: fast, standard, deep")
+        raise ValidationError(f"mop_route must be one of: {', '.join(CANONICAL_MOP_ROUTES)}")
     return INTENSITY_TO_EUFY[key]
 
 
@@ -83,5 +82,5 @@ def parse_clean_mode(label: str) -> str:
     norm = re.sub(r"[\s\-]+", "_", label.strip().lower())
     key = CLEAN_MODE_ALIASES.get(norm)
     if key is None:
-        raise ValidationError("mode must be one of: vacuum, mop, vacuum_mop")
+        raise ValidationError(f"mode must be one of: {', '.join(CANONICAL_MODES)}")
     return MODE_TO_EUFY[key]

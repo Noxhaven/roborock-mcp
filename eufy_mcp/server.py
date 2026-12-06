@@ -150,6 +150,7 @@ async def set_clean_mode(mode: str) -> str:
 
 @mcp.tool()
 async def set_suction(suction: str) -> str:
+    """Set suction power: quiet | balanced | turbo | max (balanced maps to Standard)."""
     try:
         return await _get_controller().set_suction(suction)
     except Exception as exc:
@@ -158,6 +159,7 @@ async def set_suction(suction: str) -> str:
 
 @mcp.tool()
 async def set_mop_water(water: str) -> str:
+    """Set mop water level: off | low | medium | high (off switches to vacuum-only)."""
     try:
         return await _get_controller().set_mop_water(water)
     except Exception as exc:
@@ -166,6 +168,7 @@ async def set_mop_water(water: str) -> str:
 
 @mcp.tool()
 async def set_mop_route(mop_route: str) -> str:
+    """Set cleaning intensity / mop route: fast | standard | deep."""
     try:
         return await _get_controller().set_mop_route(mop_route)
     except Exception as exc:
