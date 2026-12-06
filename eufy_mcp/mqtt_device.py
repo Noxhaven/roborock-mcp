@@ -39,9 +39,6 @@ class MqttVacuumDevice:
         if dps := device_info.get("dps"):
             self.state, _ = self._parse_dps(dps)
         self._client: EufyCleanClient | None = None
-        self._loop: asyncio.AbstractEventLoop | None = None
-        self._state_event = asyncio.Event()
-        self._state_event.set()
 
     def _parse_dps(self, dps: dict[str, Any]) -> tuple[VacuumState, dict[str, Any]]:
         if self.api_type == "legacy":
@@ -58,7 +55,6 @@ class MqttVacuumDevice:
         return build_command(command, api_type=self.api_type, **kwargs)
 
     async def connect(self) -> None:
-        self._loop = asyncio.get_running_loop()
         self._client = EufyCleanClient(
             device_id=self.device_id,
             user_id=self._creds["user_id"],
@@ -90,7 +86,6 @@ class MqttVacuumDevice:
                 payload_data = json.loads(payload_data)
             if dps := payload_data.get("data"):
                 self.state, _ = self._parse_dps(dps)
-                self._state_event.set()
         except Exception as exc:
             _LOGGER.warning("MQTT parse error: %s", exc)
 
@@ -110,17 +105,6 @@ class MqttVacuumDevice:
         ]
         if rooms != self.state.rooms:
             self.state.rooms = rooms
-            if map_data.map_id:
-                self.state.map_id = map_data.map_id
-            self._state_event.set()
-
-    async def wait_state(self, timeout: float = 15.0) -> None:
-        self._state_event.clear()
-        try:
-            async with asyncio.timeout(timeout):
-                await self._state_event.wait()
-        except TimeoutError:
-            pass
 
     CONNECT_TIMEOUT = 10.0
 

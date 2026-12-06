@@ -31,6 +31,7 @@ dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
     "build>=1.0.0",
+    "mypy>=1.10.0",
 ]
 
 [project.scripts]
@@ -38,6 +39,19 @@ eufy-mcp = "eufy_mcp.cli:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["eufy_mcp"]
+
+[tool.mypy]
+python_version = "3.11"
+files = ["eufy_mcp"]
+exclude = ["^eufy_mcp/vendor/"]
+disallow_untyped_defs = true
+check_untyped_defs = true
+warn_redundant_casts = true
+warn_unused_ignores = true
+
+[[tool.mypy.overrides]]
+module = ["eufy_mcp.vendor.*"]
+follow_imports = "silent"
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
