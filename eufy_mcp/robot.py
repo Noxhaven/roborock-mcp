@@ -24,6 +24,9 @@ class EufyController:
     async def list_devices(self) -> list[dict[str, Any]]:
         return await self._hub.list_device_infos()
 
+    async def close(self) -> None:
+        await self._hub.close()
+
     async def _dev(self):
         return await self._hub.get_device()
 

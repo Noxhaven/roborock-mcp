@@ -59,3 +59,33 @@ async def test_empty_command_is_an_error_not_a_silent_success():
     with pytest.raises(ValueError):
         await dev.send_command({})
     client.send_command.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_connect_disconnects_previous_client_before_reconnecting(monkeypatch):
+    created = []
+
+    def fake_client(**kwargs):
+        c = MagicMock()
+        c.connect = AsyncMock()
+        c.disconnect = AsyncMock()
+        created.append(c)
+        return c
+
+    monkeypatch.setattr("eufy_mcp.mqtt_device.EufyCleanClient", fake_client)
+    creds = {
+        "user_id": "u",
+        "app_name": "a",
+        "thing_name": "t",
+        "certificate_pem": "c",
+        "private_key": "k",
+        "endpoint_addr": "example.invalid",
+    }
+    dev = MqttVacuumDevice({"deviceId": "X", "deviceModel": "T2351"}, creds, "udid")
+    await dev.connect()
+    await dev.connect()
+
+    assert len(created) == 2
+    created[0].disconnect.assert_awaited_once()
+    created[1].connect.assert_awaited_once()
+
