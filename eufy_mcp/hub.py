@@ -2,13 +2,11 @@ from __future__ import annotations
 
 import logging
 import os
-import random
-import string
 from typing import Any
 
 import aiohttp
 
-from eufy_mcp.auth_store import AuthError, StoredAuth, load_auth, save_auth
+from eufy_mcp.auth_store import AuthError, StoredAuth, generate_openudid, load_auth, save_auth
 from eufy_mcp.mqtt_device import MqttVacuumDevice, NotSupportedError
 from eufy_mcp.vendor.robovac_mqtt.api.cloud import EufyLogin, EufyLoginError
 
@@ -133,7 +131,7 @@ class EufyHub:
 
     @staticmethod
     async def login_and_save(email: str, password: str, *, openudid: str | None = None) -> str:
-        ouid = openudid or "".join(random.choices(string.hexdigits, k=32))
+        ouid = openudid or generate_openudid()
         async with aiohttp.ClientSession() as session:
             login = EufyLogin(email, password, ouid, websession=session)
             await login.init()
