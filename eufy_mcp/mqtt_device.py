@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
-from typing import Any
+from typing import Any, Literal, overload
 
 from eufy_mcp.vendor.robovac_mqtt.api.client import EufyCleanClient
 from eufy_mcp.vendor.robovac_mqtt.api.commands import build_command
@@ -14,6 +14,24 @@ from eufy_mcp.vendor.robovac_mqtt.api.parser import update_state
 from eufy_mcp.vendor.robovac_mqtt.models import VacuumState
 
 _LOGGER = logging.getLogger(__name__)
+
+
+_COMMAND_KWARGS: dict[str, frozenset[str]] = {
+    "play": frozenset(),
+    "start_auto": frozenset(),
+    "stop": frozenset(),
+    "pause": frozenset(),
+    "return_to_base": frozenset(),
+    "clean_spot": frozenset(),
+    "collect_dust": frozenset(),
+    "go_selfcleaning": frozenset(),
+    "set_cleaning_mode": frozenset({"clean_mode"}),
+    "set_fan_speed": frozenset({"fan_speed"}),
+    "set_water_level": frozenset({"water_level"}),
+    "set_cleaning_intensity": frozenset({"cleaning_intensity"}),
+    "room_clean": frozenset({"room_ids", "map_id", "mode"}),
+    "set_room_custom": frozenset({"room_config", "map_id"}),
+}
 
 
 class NotSupportedError(Exception):
@@ -51,11 +69,83 @@ class MqttVacuumDevice:
     def resolve_map_id(self) -> int:
         return self.state.map_id or 1
 
+    @overload
+    def build_device_command(
+        self,
+        command: Literal[
+            "play",
+            "start_auto",
+            "stop",
+            "pause",
+            "return_to_base",
+            "clean_spot",
+            "collect_dust",
+            "go_selfcleaning",
+        ],
+    ) -> dict[str, Any]: ...
+
+    @overload
+    def build_device_command(
+        self, command: Literal["set_cleaning_mode"], *, clean_mode: str
+    ) -> dict[str, Any]: ...
+
+    @overload
+    def build_device_command(
+        self, command: Literal["set_fan_speed"], *, fan_speed: str
+    ) -> dict[str, Any]: ...
+
+    @overload
+    def build_device_command(
+        self, command: Literal["set_water_level"], *, water_level: str
+    ) -> dict[str, Any]: ...
+
+    @overload
+    def build_device_command(
+        self, command: Literal["set_cleaning_intensity"], *, cleaning_intensity: str
+    ) -> dict[str, Any]: ...
+
+    @overload
+    def build_device_command(
+        self,
+        command: Literal["room_clean"],
+        *,
+        room_ids: list[int],
+        map_id: int,
+        mode: Literal["GENERAL", "CUSTOMIZE"] = "GENERAL",
+    ) -> dict[str, Any]: ...
+
+    @overload
+    def build_device_command(
+        self,
+        command: Literal["set_room_custom"],
+        *,
+        room_config: list[dict[str, Any]],
+        map_id: int,
+    ) -> dict[str, Any]: ...
+
     def build_device_command(self, command: str, **kwargs: Any) -> dict[str, Any]:
+        allowed_kwargs = _COMMAND_KWARGS.get(command)
+        if allowed_kwargs is None:
+            valid = ", ".join(sorted(_COMMAND_KWARGS))
+            raise ValueError(f"Unknown device command {command!r}; valid commands: {valid}")
+        unexpected = set(kwargs) - allowed_kwargs
+        if unexpected:
+            expected = ", ".join(sorted(allowed_kwargs)) or "none"
+            bad = ", ".join(sorted(unexpected))
+            raise TypeError(
+                f"build_device_command({command!r}) got unexpected keyword argument(s): {bad} "
+                f"(allowed: {expected})"
+            )
         if self.api_type == "legacy":
-            return build_legacy_command(command, **kwargs)
-        kwargs.setdefault("model", self.device_model)
-        return build_command(command, api_type=self.api_type, **kwargs)
+            payload = build_legacy_command(command, **kwargs)
+        else:
+            payload = build_command(command, api_type=self.api_type, model=self.device_model, **kwargs)
+        if not payload:
+            raise ValueError(
+                f"Command {command!r} produced an empty payload for model {self.device_model!r} "
+                f"(kwargs={kwargs!r})"
+            )
+        return payload
 
     async def connect(self) -> None:
         self._loop = asyncio.get_running_loop()
