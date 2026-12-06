@@ -12,13 +12,13 @@ from eufy_mcp.vendor.robovac_mqtt.proto.cloud.control_pb2 import ModeCtrlRequest
 from eufy_mcp.vendor.robovac_mqtt.proto.cloud.map_edit_pb2 import MapEditRequest
 from eufy_mcp.vendor.robovac_mqtt.utils import decode
 
-HALLWAY = 7
+ROOM_A = 7
 
 
 def _robot(**state):
     """Fake robot that builds real protocol commands and records what was sent."""
     base = dict(
-        rooms=[{"id": HALLWAY, "name": "Hallway"}, {"id": 3, "name": "Kitchen"}],
+        rooms=[{"id": ROOM_A, "name": "Room A"}, {"id": 3, "name": "Room B"}],
         cleaning_mode="Vacuum and mop",
         fan_speed="Standard",
         mop_water_level="Low",
@@ -54,16 +54,16 @@ def _room_clean(payload):
 @pytest.mark.asyncio
 async def test_mode_vacuum_overrides_room_settings_and_keeps_current_suction():
     ctl, dev = _robot(fan_speed="Turbo")
-    msg = await ctl.clean_rooms(["Hallway"], mode="vacuum")
+    msg = await ctl.clean_rooms(["Room A"], mode="vacuum")
     custom_cmd, clean_cmd = _sent(dev)
 
-    custom = _room_custom(custom_cmd)[HALLWAY]
+    custom = _room_custom(custom_cmd)[ROOM_A]
     assert custom.clean_type.value == CleanType.SWEEP_ONLY
     assert custom.fan.suction == 2  # Turbo, copied from the robot, not Quiet
     assert custom.clean_times == 1
 
     clean = _room_clean(clean_cmd)
-    assert [r.id for r in clean.rooms] == [HALLWAY]
+    assert [r.id for r in clean.rooms] == [ROOM_A]
     assert clean.mode == clean.CUSTOMIZE
     assert "mode vacuum" in msg
 
@@ -71,8 +71,8 @@ async def test_mode_vacuum_overrides_room_settings_and_keeps_current_suction():
 @pytest.mark.asyncio
 async def test_suction_only_keeps_current_mode():
     ctl, dev = _robot()
-    await ctl.clean_rooms(["Hallway"], suction="max")
-    custom = _room_custom(_sent(dev)[0])[HALLWAY]
+    await ctl.clean_rooms(["Room A"], suction="max")
+    custom = _room_custom(_sent(dev)[0])[ROOM_A]
     assert custom.clean_type.value == CleanType.SWEEP_AND_MOP
     assert custom.fan.suction == 3
 
@@ -80,7 +80,7 @@ async def test_suction_only_keeps_current_mode():
 @pytest.mark.asyncio
 async def test_no_overrides_uses_app_room_settings():
     ctl, dev = _robot()
-    msg = await ctl.clean_rooms(["hallway"])
+    msg = await ctl.clean_rooms(["room a"])
     (only,) = _sent(dev)
     assert _room_clean(only).mode == 0  # GENERAL
     assert "saved app settings" in msg
@@ -89,15 +89,15 @@ async def test_no_overrides_uses_app_room_settings():
 @pytest.mark.asyncio
 async def test_water_off_means_vacuum_only():
     ctl, dev = _robot()
-    await ctl.clean_rooms(["Hallway"], water="off")
-    assert _room_custom(_sent(dev)[0])[HALLWAY].clean_type.value == CleanType.SWEEP_ONLY
+    await ctl.clean_rooms(["Room A"], water="off")
+    assert _room_custom(_sent(dev)[0])[ROOM_A].clean_type.value == CleanType.SWEEP_ONLY
 
 
 @pytest.mark.asyncio
 async def test_unknown_room_sends_nothing():
     ctl, dev = _robot()
     with pytest.raises(ValidationError):
-        await ctl.clean_rooms(["Garage"], mode="vacuum")
+        await ctl.clean_rooms(["Unknown Place"], mode="vacuum")
     dev.send_command.assert_not_awaited()
 
 

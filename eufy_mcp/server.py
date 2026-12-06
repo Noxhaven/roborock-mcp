@@ -115,7 +115,7 @@ async def clean_rooms(
     mop_route: str | None = None,
     rooms: list[str] | None = None,
 ) -> str:
-    """Clean named rooms now (fuzzy match). Example: {"room_names": ["Hallway"], "mode": "vacuum"}.
+    """Clean named rooms now (fuzzy match). Example: {"room_names": ["Room A"], "mode": "vacuum"}.
 
     room_names: room names from list_rooms ("rooms" is accepted as an alias).
     mode: vacuum | mop | vacuum_mop. suction: quiet | balanced | turbo | max.

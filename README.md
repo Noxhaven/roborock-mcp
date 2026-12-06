@@ -51,9 +51,9 @@ Suction **balanced** maps to eufy **Standard**. Unsupported features return a pl
 ### Cleaning rooms
 
 ```bash
-./call.sh clean_rooms '{"room_names":["Hallway"]}'                    # use the room's app settings
-./call.sh clean_rooms '{"room_names":["Hallway"],"mode":"vacuum"}'    # vacuum only, no mopping
-./call.sh clean_rooms '{"room_names":["Hallway","Kitchen"],"mode":"vacuum_mop","suction":"turbo","water":"medium","repeat":2}'
+./call.sh clean_rooms '{"room_names":["Room A"]}'                    # use the room's app settings
+./call.sh clean_rooms '{"room_names":["Room A"],"mode":"vacuum"}'    # vacuum only, no mopping
+./call.sh clean_rooms '{"room_names":["Room A","Room B"],"mode":"vacuum_mop","suction":"turbo","water":"medium","repeat":2}'
 ```
 
 - `room_names` (alias `rooms`): names from `list_rooms`, fuzzy matched.
