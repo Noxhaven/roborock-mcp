@@ -212,11 +212,9 @@ def main_http() -> None:
     app.add_middleware(BearerTokenMiddleware, token=token)
 
     async def _warm_up() -> None:
-        # Log in and open the robot's MQTT session at startup, so the first tool
-        # call after a restart doesn't pay several seconds of cloud login.
         try:
             await _get_controller().list_rooms()
-        except Exception as exc:  # the first tool call will retry and report it
+        except Exception as exc:
             print(f"eufy warm-up failed: {exc}", flush=True)
 
     async def _run() -> None:
@@ -226,6 +224,8 @@ def main_http() -> None:
             await uvicorn.Server(config).serve()
         finally:
             warm.cancel()
+            if _controller is not None:
+                await _controller.close()
 
     asyncio.run(_run())
 

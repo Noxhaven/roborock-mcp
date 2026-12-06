@@ -145,6 +145,8 @@ class MqttVacuumDevice:
         return payload
 
     async def connect(self) -> None:
+        if self._client is not None:
+            await self.disconnect()
         self._client = EufyCleanClient(
             device_id=self.device_id,
             user_id=self._creds["user_id"],
