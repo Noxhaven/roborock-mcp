@@ -7,7 +7,7 @@ from eufy_mcp.enums import ValidationError, parse_clean_mode
 from eufy_mcp.robot import EufyController
 from eufy_mcp.vendor.robovac_mqtt.api.commands import build_command
 from eufy_mcp.vendor.robovac_mqtt.const import DPS_MAP
-from eufy_mcp.vendor.robovac_mqtt.proto.cloud.clean_param_pb2 import CleanType
+from eufy_mcp.vendor.robovac_mqtt.proto.cloud.clean_param_pb2 import CleanExtent, CleanType, MopMode
 from eufy_mcp.vendor.robovac_mqtt.proto.cloud.control_pb2 import ModeCtrlRequest
 from eufy_mcp.vendor.robovac_mqtt.proto.cloud.map_edit_pb2 import MapEditRequest
 from eufy_mcp.vendor.robovac_mqtt.utils import decode
@@ -115,3 +115,30 @@ async def test_set_mop_water_off_really_sends_vacuum_mode():
     ctl, dev = _robot()
     await ctl.set_mop_water("off")
     assert _sent(dev)[0], "set_cleaning_mode built an empty command"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("field", ["mode", "suction", "water", "mop_route"])
+async def test_empty_string_override_is_rejected_and_sends_nothing(field):
+    ctl, dev = _robot()
+    with pytest.raises(ValidationError):
+        await ctl.clean_rooms(["Room A"], **{field: ""})
+    dev.send_command.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_partial_override_populates_all_five_protobuf_fields():
+    ctl, dev = _robot(
+        cleaning_mode="Vacuum and mop",
+        fan_speed="Turbo",
+        mop_water_level="High",
+        cleaning_intensity="Narrow",
+    )
+    await ctl.clean_rooms(["Room A"], repeat=2)
+    custom = _room_custom(_sent(dev)[0])[ROOM_A]
+    assert custom.clean_type.value == CleanType.SWEEP_AND_MOP
+    assert custom.fan.suction == 2
+    assert custom.mop_mode.level == MopMode.HIGH
+    assert custom.clean_extent.value == CleanExtent.NARROW
+    assert custom.clean_times == 2
+

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, TypedDict
 
 from eufy_mcp.consumables import build_consumables_report
 from eufy_mcp.enums import (
@@ -14,7 +14,14 @@ from eufy_mcp.enums import (
 from eufy_mcp.hub import EufyHub
 from eufy_mcp.mqtt_device import NotSupportedError
 from eufy_mcp.rooms import RoomMapping, resolve_room_names
-from eufy_mcp.vendor.robovac_mqtt.const import EUFY_CLEAN_NOVEL_CLEAN_SPEED
+
+
+class RoomOverride(TypedDict):
+    clean_mode: str
+    fan_speed: str
+    water_level: str
+    clean_intensity: str
+    clean_times: int
 
 
 class EufyController:
@@ -118,9 +125,6 @@ class EufyController:
     async def set_suction(self, suction: str) -> str:
         dev = await self._dev()
         fan = parse_suction(suction)
-        allowed = {s.value for s in EUFY_CLEAN_NOVEL_CLEAN_SPEED}
-        if fan not in allowed and dev.api_type == "novel":
-            raise ValidationError(f"Suction {suction!r} is not supported on this model")
         await dev.send_command(dev.build_device_command("set_fan_speed", fan_speed=fan))
         return f"Suction set to {suction}"
 
@@ -176,11 +180,6 @@ class EufyController:
             )
             return f"Cleaning rooms: {', '.join(room_names)} (each room's saved app settings)"
 
-        # X10-era robots always use the per-room settings saved in the app for a
-        # room clean; the global mode/suction is ignored. To change what happens
-        # we must write a complete per-room setting (unset fields would fall back
-        # to protobuf zero values: Quiet suction, vacuum-only, low water), then
-        # start the clean in CUSTOMIZE mode.
         await dev.send_command(
             dev.build_device_command(
                 "set_room_custom",
@@ -205,15 +204,11 @@ def room_overrides(
     water: str | None,
     mop_route: str | None,
     repeat: int,
-) -> dict[str, Any] | None:
-    """Full per-room settings for a room clean, or None to keep the app's room settings.
-
-    Fields the caller did not set are filled from the robot's current global
-    settings so a partial override never silently becomes Quiet/low/vacuum-only.
-    """
+) -> RoomOverride | None:
     if mode is None and suction is None and water is None and mop_route is None and repeat == 1:
         return None
-    clean_mode = parse_clean_mode(mode) if mode else None
+    clean_mode = parse_clean_mode(mode) if mode is not None else None
+    fan_speed = parse_suction(suction) if suction is not None else str(state.fan_speed or "")
     water_level = None
     if water is not None:
         water_level = parse_water(water)
@@ -221,16 +216,29 @@ def room_overrides(
             if clean_mode not in (None, "vacuum"):
                 raise ValidationError("water off only works with mode vacuum")
             clean_mode = "vacuum"
-    return {
-        "clean_mode": clean_mode or str(state.cleaning_mode).lower(),
-        "fan_speed": parse_suction(suction) if suction else state.fan_speed,
-        "water_level": water_level or str(state.mop_water_level).lower(),
-        "clean_intensity": parse_mop_route(mop_route) if mop_route else str(state.cleaning_intensity).lower(),
+    clean_intensity = (
+        parse_mop_route(mop_route)
+        if mop_route is not None
+        else str(state.cleaning_intensity or "").lower()
+    )
+    resolved: RoomOverride = {
+        "clean_mode": clean_mode or str(state.cleaning_mode or "").lower(),
+        "fan_speed": fan_speed,
+        "water_level": water_level or str(state.mop_water_level or "").lower(),
+        "clean_intensity": clean_intensity,
         "clean_times": repeat,
     }
+    missing = [
+        k for k in ("clean_mode", "fan_speed", "water_level", "clean_intensity") if not resolved[k]
+    ]
+    if missing:
+        raise ValidationError(
+            f"Cannot build complete room override: robot state missing {', '.join(missing)}"
+        )
+    return resolved
 
 
-def describe_overrides(o: dict[str, Any]) -> str:
+def describe_overrides(o: RoomOverride) -> str:
     text = f"mode {o['clean_mode']}, suction {o['fan_speed']}"
     if o["clean_mode"] != "vacuum":
         text += f", water {o['water_level']}"
