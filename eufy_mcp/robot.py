@@ -12,7 +12,7 @@ from eufy_mcp.enums import (
     validate_repeat,
 )
 from eufy_mcp.hub import EufyHub
-from eufy_mcp.mqtt_device import NotSupportedError
+from eufy_mcp.mqtt_device import MqttVacuumDevice, NotSupportedError
 from eufy_mcp.rooms import RoomMapping, resolve_room_names
 from eufy_mcp.vendor.robovac_mqtt.const import EUFY_CLEAN_NOVEL_CLEAN_SPEED
 
@@ -24,7 +24,7 @@ class EufyController:
     async def list_devices(self) -> list[dict[str, Any]]:
         return await self._hub.list_device_infos()
 
-    async def _dev(self):
+    async def _dev(self) -> MqttVacuumDevice:
         return await self._hub.get_device()
 
     async def get_status(self) -> dict[str, Any]:
