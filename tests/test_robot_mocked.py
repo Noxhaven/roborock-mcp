@@ -46,7 +46,7 @@ async def test_every_controller_action_builds_non_empty_protocol_payload(activit
 
 def test_build_device_command_rejects_wrong_kwarg_name():
     dev = MqttVacuumDevice({"deviceId": "X", "deviceModel": "T2351"}, {}, "udid")
-    with pytest.raises(TypeError, match="cleaning_mode.*clean_mode"):
+    with pytest.raises(TypeError, match=r"cleaning_mode.*clean_mode"):
         dev.build_device_command("set_cleaning_mode", cleaning_mode="vacuum")  # type: ignore[call-overload]
 
 
