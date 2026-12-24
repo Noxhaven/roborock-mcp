@@ -31,13 +31,20 @@ def resolve_room_names(
 ) -> tuple[list[int], list[str]]:
     index = build_room_index(rooms)
     valid_names = sorted({room.name for room in rooms})
+    normalized_keys = sorted(index)
     segments: list[int] = []
+    seen_segments: set[int] = set()
     errors: list[str] = []
+
+    def _add(segment_id: int) -> None:
+        if segment_id not in seen_segments:
+            seen_segments.add(segment_id)
+            segments.append(segment_id)
 
     for raw in requested:
         key = normalize_room_name(raw)
         if key in index:
-            segments.append(index[key].segment_id)
+            _add(index[key].segment_id)
             continue
         if not valid_names:
             errors.append(
@@ -45,13 +52,14 @@ def resolve_room_names(
                 f"Could not match {raw!r}."
             )
             continue
-        matches = difflib.get_close_matches(raw, valid_names, n=3, cutoff=cutoff)
-        if len(matches) == 1:
-            segments.append(index[normalize_room_name(matches[0])].segment_id)
+        matched_keys = difflib.get_close_matches(key, normalized_keys, n=3, cutoff=cutoff)
+        if len(matched_keys) == 1:
+            _add(index[matched_keys[0]].segment_id)
             continue
-        if matches:
+        if matched_keys:
+            display = [index[m].name for m in matched_keys]
             errors.append(
-                f"Room name {raw!r} is ambiguous. Did you mean: {', '.join(matches)}? "
+                f"Room name {raw!r} is ambiguous. Did you mean: {', '.join(display)}? "
                 f"Valid names: {', '.join(valid_names)}"
             )
         else:
